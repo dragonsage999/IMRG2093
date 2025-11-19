@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Members Area - Iron Riders MC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-900 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-2">
+                    <div class="w-10 h-10 bg-orange-600 rounded-full flex items-center justify-center font-bold text-xl">
+                        MC
+                    </div>
+                    <span class="text-xl font-bold">Iron Riders MC</span>
+                </div>
+                <div class="flex space-x-4 items-center">
+                    <span id="user-name" class="text-sm"></span>
+                    <a href="/" class="hover:text-orange-500">Home</a>
+                    <button onclick="logout()" class="bg-orange-600 px-4 py-2 rounded hover:bg-orange-700">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-8">Members Dashboard</h1>
+
+        <!-- Welcome Message -->
+        <div class="bg-white rounded-lg shadow p-6 mb-8">
+            <h2 class="text-2xl font-bold mb-2">Welcome back, <span id="welcome-name"></span>!</h2>
+            <p class="text-gray-600">Member since <span id="member-since"></span></p>
+        </div>
+
+        <!-- Admin Section (only visible to admins) -->
+        <div id="admin-section" class="hidden mb-8">
+            <div class="bg-orange-50 border-l-4 border-orange-600 p-6 rounded">
+                <h3 class="font-bold text-lg mb-2">Admin Panel</h3>
+                <p class="text-gray-700 mb-4">You have admin privileges. Manage content below.</p>
+                <button onclick="showAddAnnouncement()" class="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700">
+                    + Add Announcement
+                </button>
+            </div>
+        </div>
+
+        <!-- Announcements -->
+        <section class="bg-white rounded-lg shadow p-6 mb-8">
+            <h2 class="text-2xl font-bold mb-4">Announcements</h2>
+            <div id="announcements-list" class="space-y-4"></div>
+        </section>
+
+        <!-- Donation Chart -->
+        <section class="bg-white rounded-lg shadow p-6 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">Charity Donations Progress</h2>
+                <div class="text-right">
+                    <p class="text-sm text-gray-600">Total Raised</p>
+                    <p id="total-donations" class="text-2xl font-bold text-green-600">$0</p>
+                </div>
+            </div>
+            <canvas id="donations-chart" height="100"></canvas>
+        </section>
+
+        <!-- Documents -->
+        <section class="bg-white rounded-lg shadow p-6">
+            <h2 class="text-2xl font-bold mb-4">Club Documents</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Name</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Category</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Description</th>
+                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="documents-list" class="divide-y">
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal for Adding Announcement -->
+    <div id="announcement-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg p-8 max-w-2xl w-full">
+            <h3 class="text-2xl font-bold mb-4">Add New Announcement</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Title</label>
+                    <input type="text" id="announcement-title" 
+                           class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Content</label>
+                    <textarea id="announcement-content" rows="4"
+                              class="w-full px-4 py-2 border border-gray-300 rounded-lg"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">Priority</label>
+                    <select id="announcement-priority" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <option value="normal">Normal</option>
+                        <option value="high">High</option>
+                        <option value="low">Low</option>
+                    </select>
+                </div>
+                <div class="flex space-x-4">
+                    <button onclick="submitAnnouncement()" 
+                            class="bg-orange-600 text-white px-6 py-2 rounded hover:bg-orange-700">
+                        Submit
+                    </button>
+                    <button onclick="hideAddAnnouncement()" 
+                            class="bg-gray-300 text-gray-700 px-6 py-2 rounded hover:bg-gray-400">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+        // Create Supabase client (supports CDN or module builds)
+        let supabase = null;
+        if (typeof window !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function') {
+            supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        } else if (typeof createClient === 'function') {
+            supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        } else {
+            console.error('Supabase client creation function not found. Ensure supabase-js is loaded.');
+        }
+
+        let currentUser = null;
+
+        async function checkAuth() {
+            const { data: { session } } = await supabase.auth.getSession();
+            
+            if (!session) {
+                window.location.href = '/login.html';
+                return;
+            }
+
+            // Get user details from members table
+            const { data: member } = await supabase
+                .from('members')
+                .select('*')
+                .eq('id', session.user.id)
+                .single();
+
+            if (!member) {
+                // If no member row found, force sign-out and redirect to login
+                console.error('Member record not found for user:', session.user.id);
+                await supabase.auth.signOut();
+                window.location.href = '/login.html';
+                return;
+            }
+
+            currentUser = member;
+
+            // Update UI with user info
+            document.getElementById('user-name').textContent = member.full_name;
+            document.getElementById('welcome-name').textContent = member.full_name;
+            document.getElementById('member-since').textContent = 
+                new Date(member.member_since).toLocaleDateString();
+
+            // Show admin section if user is admin
+            if (member.role === 'admin') {
+                document.getElementById('admin-section').classList.remove('hidden');
+            }
+
+            // Load data
+            loadAnnouncements();
+            loadDonations();
+            loadDocuments();
+        }
+
+        async function logout() {
+            await supabase.auth.signOut();
+            window.location.href = '/';
+        }
+
+        async function loadAnnouncements() {
+            const { data: announcements } = await supabase
+                .from('announcements')
+                .select('*, author:members(full_name)')
+                .order('is_pinned', { ascending: false })
+                .order('date_posted', { ascending: false });
+
+            const list = document.getElementById('announcements-list');
+            list.innerHTML = '';
+
+            announcements?.forEach(item => {
+                const date = new Date(item.date_posted).toLocaleDateString();
+                const priorityColor = item.priority === 'high' ? 'border-red-500' : 
+                                     item.priority === 'low' ? 'border-gray-300' : 'border-orange-500';
+                const pinnedBadge = item.is_pinned ? 
+                    '<span class="bg-orange-100 text-orange-800 text-xs px-2 py-1 rounded ml-2">Pinned</span>' : '';
+                
+                list.innerHTML += `
+                    <div class="border-l-4 ${priorityColor} pl-4 py-2">
+                        <div class="flex justify-between items-start mb-1">
+                            <h3 class="font-semibold text-lg flex items-center">
+                                ${item.title}
+                                ${pinnedBadge}
+                            </h3>
+                            <span class="text-sm text-gray-500">${date}</span>
+                        </div>
+                        <p class="text-gray-700 whitespace-pre-wrap">${item.content}</p>
+                        ${item.author ? `<p class="text-sm text-gray-500 mt-2">Posted by ${item.author.full_name}</p>` : ''}
+                    </div>
+                `;
+            });
+        }
+
+        async function loadDonations() {
+            const { data: donations } = await supabase
+                .from('donations')
+                .select('amount, donation_date')
+                .order('donation_date', { ascending: true });
+
+            if (!donations || donations.length === 0) return;
+
+            // Calculate total
+            const total = donations.reduce((sum, d) => sum + parseFloat(d.amount), 0);
+            document.getElementById('total-donations').textContent =
+                '$' + total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+            // Group by month for chart
+            const monthlyData = {};
+            donations.forEach(d => {
+                const date = new Date(d.donation_date);
+                const monthKey = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                monthlyData[monthKey] = (monthlyData[monthKey] || 0) + parseFloat(d.amount);
+            });
+
+            const labels = Object.keys(monthlyData);
+            const values = Object.values(monthlyData);
+
+            // Create chart
+            const ctx = document.getElementById('donations-chart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Donations ($)',
+                        data: values,
+                        backgroundColor: 'rgba(234, 88, 12, 0.8)',
+                        borderColor: 'rgba(234, 88, 12, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    try {
+                                        return '$' + value.toLocaleString();
+                                    } catch (e) {
+                                        return '$' + value;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadDocuments() {
+            const { data: documents } = await supabase
+                .from('documents')
+                .select('*')
+                .order('uploaded_at', { ascending: false });
+
+            const list = document.getElementById('documents-list');
+            list.innerHTML = '';
+
+            documents?.forEach(doc => {
+                const categoryColors = {
+                    'bylaws': 'bg-blue-100 text-blue-800',
+                    'schedules': 'bg-green-100 text-green-800',
+                    'forms': 'bg-purple-100 text-purple-800',
+                    'photos': 'bg-pink-100 text-pink-800',
+                    'general': 'bg-gray-100 text-gray-800'
+                };
+
+                list.innerHTML += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3">${doc.name}</td>
+                        <td class="px-4 py-3">
+                            <span class="px-2 py-1 rounded text-xs ${categoryColors[doc.category] || categoryColors.general}">
+                                ${doc.category}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-sm text-gray-600">${doc.description || '-'}</td>
+                        <td class="px-4 py-3">
+                            <a href="${doc.file_url}" target="_blank" 
+                               class="text-orange-600 hover:text-orange-700 font-semibold text-sm">
+                                View
+                            </a>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function showAddAnnouncement() {
+            document.getElementById('announcement-modal').classList.remove('hidden');
+        }
+
+        function hideAddAnnouncement() {
+            document.getElementById('announcement-modal').classList.add('hidden');
+            document.getElementById('announcement-title').value = '';
+            document.getElementById('announcement-content').value = '';
+            document.getElementById('announcement-priority').value = 'normal';
+        }
+
+        async function submitAnnouncement() {
+            const title = document.getElementById('announcement-title').value;
+            const content = document.getElementById('announcement-content').value;
+            const priority = document.getElementById('announcement-priority').value;
+
+            if (!title || !content) {
+                alert('Please fill in all fields');
+                return;
+            }
+
+            try {
+                const { error } = await supabase
+                    .from('announcements')
+                    .insert({
+                        title: title,
+                        content: content,
+                        priority: priority,
+                        author_id: currentUser.id
+                    });
+
+                if (error) throw error;
+
+                hideAddAnnouncement();
+                loadAnnouncements(); // Reload to show new announcement
+                alert('Announcement added successfully!');
+            } catch (error) {
+                alert('Error adding announcement: ' + error.message);
+            }
+        }
+
+        // Initialize
+        checkAuth();
+    </script>
+</body>
+</html>

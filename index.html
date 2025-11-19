@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iron Riders MC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-900 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-2">
+                    <div class="w-10 h-10 bg-orange-600 rounded-full flex items-center justify-center font-bold text-xl">
+                        MC
+                    </div>
+                    <span class="text-xl font-bold">Iron Riders MC</span>
+                </div>
+                <div id="nav-menu" class="flex space-x-4">
+                    <a href="/" class="hover:text-orange-500">Home</a>
+                    <a href="/members.html" id="members-link" class="hidden hover:text-orange-500">Members Area</a>
+                    <button id="auth-button" class="bg-orange-600 px-4 py-2 rounded hover:bg-orange-700">
+                        Login
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 py-8">
+        <!-- Hero Section -->
+        <section class="bg-gradient-to-r from-orange-600 to-red-700 text-white rounded-lg p-12 mb-8">
+            <h1 class="text-5xl font-bold mb-4">Welcome to Iron Riders MC</h1>
+            <p class="text-xl mb-6">Brotherhood, Freedom, and the Open Road</p>
+            <button onclick="window.location.href='/join.html'" class="bg-white text-orange-600 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100">
+                Join Our Community
+            </button>
+        </section>
+
+        <!-- Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-gray-600 text-sm">Active Members</h3>
+                <p id="member-count" class="text-3xl font-bold text-gray-900">--</p>
+            </div>
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-gray-600 text-sm">Donations Raised</h3>
+                <p id="donation-total" class="text-3xl font-bold text-gray-900">$--</p>
+            </div>
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-gray-600 text-sm">Recent Posts</h3>
+                <p id="post-count" class="text-3xl font-bold text-gray-900">--</p>
+            </div>
+        </div>
+
+        <!-- Announcements -->
+        <section class="bg-white rounded-lg shadow p-6 mb-8">
+            <h2 class="text-2xl font-bold mb-4">Latest Announcements</h2>
+            <div id="announcements-list" class="space-y-4"></div>
+        </section>
+
+        <!-- Facebook Feed -->
+        <section class="bg-white rounded-lg shadow p-6">
+            <h2 class="text-2xl font-bold mb-4 flex items-center">
+                <svg class="w-6 h-6 mr-2 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                </svg>
+                Latest from Our Group
+            </h2>
+            <div id="facebook-feed" class="space-y-4"></div>
+        </section>
+    </main>
+
+    <script>
+        // Initialize Supabase
+        const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // Check authentication state
+        async function checkAuth() {
+            const { data: { session } } = await supabase.auth.getSession();
+            
+            const authButton = document.getElementById('auth-button');
+            const membersLink = document.getElementById('members-link');
+            
+            if (session) {
+                authButton.textContent = 'Logout';
+                authButton.onclick = logout;
+                membersLink.classList.remove('hidden');
+            } else {
+                authButton.textContent = 'Login';
+                authButton.onclick = () => window.location.href = '/login.html';
+                membersLink.classList.add('hidden');
+            }
+        }
+
+        async function logout() {
+            await supabase.auth.signOut();
+            window.location.reload();
+        }
+
+        // Load homepage data
+        async function loadHomepage() {
+            try {
+                // Load member count
+                const { count: memberCount } = await supabase
+                    .from('members')
+                    .select('*', { count: 'exact', head: true })
+                    .eq('status', 'active');
+                
+                document.getElementById('member-count').textContent = memberCount || 0;
+
+                // Load donation total
+                const { data: donations } = await supabase
+                    .from('donations')
+                    .select('amount');
+                
+                const total = donations?.reduce((sum, d) => sum + parseFloat(d.amount), 0) || 0;
+                document.getElementById('donation-total').textContent = 
+                    '$' + total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+                // Load announcements
+                const { data: announcements } = await supabase
+                    .from('announcements')
+                    .select('*, author:members(full_name)')
+                    .order('date_posted', { ascending: false })
+                    .limit(5);
+
+                const announcementsList = document.getElementById('announcements-list');
+                announcementsList.innerHTML = '';
+                
+                announcements?.forEach(item => {
+                    const date = new Date(item.date_posted).toLocaleDateString();
+                    const priorityColor = item.priority === 'high' ? 'border-red-500' : 
+                                         item.priority === 'low' ? 'border-gray-300' : 'border-orange-500';
+                    
+                    announcementsList.innerHTML += `
+                        <div class="border-l-4 ${priorityColor} pl-4 py-2">
+                            <div class="flex justify-between items-start mb-1">
+                                <h3 class="font-semibold text-lg">${item.title}</h3>
+                                <span class="text-sm text-gray-500">${date}</span>
+                            </div>
+                            <p class="text-gray-700">${item.content}</p>
+                            ${item.author ? `<p class="text-sm text-gray-500 mt-2">Posted by ${item.author.full_name}</p>` : ''}
+                        </div>
+                    `;
+                });
+
+                // Load Facebook posts
+                const { data: posts, count: postCount } = await supabase
+                    .from('facebook_posts')
+                    .select('*', { count: 'exact' })
+                    .order('posted_at', { ascending: false })
+                    .limit(5);
+
+                document.getElementById('post-count').textContent = postCount || 0;
+
+                const feedDiv = document.getElementById('facebook-feed');
+                feedDiv.innerHTML = '';
+                
+                posts?.forEach(post => {
+                    const date = new Date(post.posted_at).toLocaleDateString();
+                    feedDiv.innerHTML += `
+                        <div class="border-b pb-4">
+                            <div class="flex items-start space-x-3">
+                                <div class="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center font-semibold">
+                                    ${post.author_name.charAt(0)}
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center space-x-2 mb-1">
+                                        <span class="font-semibold">${post.author_name}</span>
+                                        <span class="text-gray-500 text-sm">${date}</span>
+                                    </div>
+                                    <p class="text-gray-700">${post.content}</p>
+                                    <div class="mt-2 text-sm text-gray-500">${post.likes_count} likes</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+
+            } catch (error) {
+                console.error('Error loading data:', error);
+            }
+        }
+
+        // Initialize
+        checkAuth();
+        loadHomepage();
+    </script>
+</body>
+</html>
